@@ -15,8 +15,6 @@ import { getCmdXmlCPPSrc } from './cmdXml/cmdXmlCppSource';
 import { getCmdXmlSQLSrc } from './cmdXml/cmdXmlSqlSource';
 import { getDltObjCPPSrc } from './dltObj/dltObjCppSource';
 import { getDltObjSQLSrc } from './dltObj/dltObjSqlSource';
-import { getFieldListCPPSrc } from './fieldList/fieldListCppSource';
-import { getFieldListSQLSrc } from './fieldList/fieldListSqlSource';
 import { getJobAttrRPGLESrc } from './jobAttr/jobAttrRpgleSource';
 import { getJobAttrSQLSrc } from './jobAttr/jobAttrSqlSource';
 import { getSource_objattr, OBJ_ATTR_RPGLE_SOURCE } from './objAttr/source';
@@ -69,7 +67,6 @@ const MANAGED_SPECIFIC_NAMES = [
     'CMD_RUN',
     'CMD_XML',
     'DELETE_OBJECT',
-    'FIELD_LIST',
     'JOB_ATTR',
     'JOB_LIBL',
     'LAST_SPLF',
@@ -515,21 +512,6 @@ export class CmdRunChecker extends UDTFChecker {
 
     getSourceSrc(): string { return getCmdRunCPPSrc(); }
     getSQLSrc(library: string, version: number): string { return getCmdRunSQLSrc(library, version); }
-}
-
-/**
- * Manages the FIELD_LIST UDTF — returns field metadata similar to DSPFFD.
- */
-export class FieldListChecker extends UDTFChecker {
-    static readonly ID = 'clPrompter.FieldListChecker';
-    readonly id = FieldListChecker.ID;
-    readonly PGM_NAME = 'FIELD_LIST';
-    readonly UDTF_SPECIFIC = 'field_list';
-    readonly currentVersion = 3;
-    readonly SOURCE_TYPE: HostSourceType = 'CPP';
-
-    getSourceSrc(): string { return getFieldListCPPSrc(); }
-    getSQLSrc(library: string, version: number): string { return getFieldListSQLSrc(library, version); }
 }
 
 /**

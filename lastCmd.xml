@@ -1,17 +1,19 @@
 <QcdCLCmd DTDVersion="2.0">
-    <Cmd CmdName="BADQUAL" CmdLib="COZTEST" CCSID="37" MaxPos="99" Prompt="Test spcval for QUAL parms" MsgF="QCPFMSG" MsgFLib="__LIBL" ExecBatch="YES" ChgCmdExit="NO" RtvCmdExit="NO">
-        <Parm Kwd="PRODUCT" PosNbr="1" KeyParm="NO" RtnVal="NO" PassVal="DFT" Type="CHAR" Min="0" Max="1" Prompt="7-char product ID" Len="7" Rstd="NO" AlwUnprt="YES" AlwVar="YES" Expr="YES" Full="NO" DspInput="YES" Vary="NO" PassAtr="NO" Case="MONO" CCSID="JOB" InlPmtLen="7" IsDtaAra="NO" IsFile="NO" IsPgm="NO" Choice="Character value"></Parm>
-        <Parm Kwd="HAPPY" PosNbr="2" KeyParm="NO" RtnVal="NO" PassVal="DFT" Type="LGL" Min="0" Max="1" Len="1" Rstd="YES" AlwUnprt="YES" AlwVar="YES" Expr="NO" Full="NO" DspInput="YES" Vary="NO" PassAtr="NO" Case="MONO" CCSID="JOB" IsDtaAra="NO" IsFile="NO" IsPgm="NO" Choice="*YES, *NO">
-            <SpcVal>
-                <Value Val="*YES" MapTo="1"/>
-                <Value Val="*NO" MapTo="0"/>
-            </SpcVal>
+    <Cmd CmdName="ADDLIBLE" CmdLib="__LIBL" CCSID="37" HlpPnlGrp="QHLICMD" HlpPnlGrpLib="__LIBL" HlpID="ADDLIBLE" MaxPos="2" Prompt="Add Library List Entry" PromptMsgID="TXT3092" MsgF="QCPFMSG" MsgFLib="__LIBL" PmtFile="QCPFPMT" PmtFileLib="*LIBL" PmtFileMsg="DYNAMIC" ExecBatch="YES" ChgCmdExit="NO" RtvCmdExit="NO">
+        <Parm Kwd="LIB" PosNbr="1" KeyParm="NO" RtnVal="NO" PassVal="DFT" Type="NAME" Min="1" Max="1" Prompt="Library" PromptMsgID="TXT0558" Len="10" Rstd="NO" AlwUnprt="YES" AlwVar="YES" Expr="YES" Full="NO" DspInput="YES" Vary="NO" PassAtr="NO" Case="MONO" CCSID="JOB" InlPmtLen="10" IsDtaAra="NO" IsFile="NO" IsPgm="NO" Choice="Name"></Parm>
+        <Parm Kwd="POSITION" PosNbr="2" KeyParm="NO" ListDspl="INT2" RtnVal="NO" PassVal="DFT" Type="ELEM" Min="0" Max="1" Prompt="Library list position" PromptMsgID="TXT5156" Rstd="NO" Dft="*FIRST" AlwUnprt="YES" AlwVar="YES" Expr="YES" Full="NO" DspInput="YES" IsDtaAra="NO" IsFile="NO" IsPgm="NO" Choice="*FIRST, *LAST">
+            <SngVal>
+                <Value Val="*FIRST" MapTo="F"/>
+                <Value Val="*LAST" MapTo="L"/>
+            </SngVal>
+            <Elem Type="CHAR" Min="1" Max="1" Prompt="List position" PromptMsgID="TXT3384" Len="1" Rstd="YES" AlwUnprt="YES" AlwVar="YES" Expr="YES" Full="NO" DspInput="YES" Vary="NO" PassAtr="NO" Case="MONO" CCSID="JOB" IsDtaAra="NO" IsFile="NO" IsPgm="NO" Choice="*AFTER, *BEFORE, *REPLACE">
+                <SpcVal>
+                    <Value Val="*AFTER" MapTo="A"/>
+                    <Value Val="*BEFORE" MapTo="B"/>
+                    <Value Val="*REPLACE" MapTo="R"/>
+                </SpcVal>
+            </Elem>
+            <Elem Type="NAME" Min="1" Max="1" Prompt="Reference library" PromptMsgID="TXT5163" Len="10" Rstd="NO" AlwUnprt="YES" AlwVar="YES" Expr="YES" Full="NO" DspInput="YES" Vary="NO" PassAtr="NO" Case="MONO" CCSID="JOB" InlPmtLen="10" IsDtaAra="NO" IsFile="NO" IsPgm="NO" Choice="Name"></Elem>
         </Parm>
-        <Parm Kwd="B" PosNbr="3" KeyParm="NO" RtnVal="NO" PassVal="DFT" Type="DEC" Min="0" Max="1" Prompt="Decimal value" Len="7.0" Rstd="NO" AlwUnprt="YES" AlwVar="YES" Expr="NO" Full="NO" DspInput="YES" Vary="NO" PassAtr="NO" Case="MONO" CCSID="JOB" IsDtaAra="NO" IsFile="NO" IsPgm="NO" Choice="Number"></Parm>
-        <Parm Kwd="AMOUNT" PosNbr="4" KeyParm="NO" RtnVal="NO" PassVal="DFT" Type="DEC" Min="0" Max="1" Prompt="Amount &gt; B" Len="7.0" Rstd="NO" AlwUnprt="YES" AlwVar="YES" Expr="NO" Full="NO" DspInput="YES" Vary="NO" PassAtr="NO" Case="MONO" CCSID="JOB" IsDtaAra="NO" IsFile="NO" IsPgm="NO" Choice="Number"></Parm>
-        <Parm Kwd="AMT" PosNbr="5" KeyParm="NO" RtnVal="NO" PassVal="DFT" Type="DEC" Min="0" Max="1" Prompt="Amt &gt; 50" Len="7.0" Rstd="NO" Rel="GT" RelVal="50" AlwUnprt="YES" AlwVar="YES" Expr="NO" Full="NO" DspInput="YES" Vary="NO" PassAtr="NO" Case="MONO" CCSID="JOB" IsDtaAra="NO" IsFile="NO" IsPgm="NO" Choice="Number"></Parm>
-        <Dep CtlKwdRel="ALWAYS" NbrTrueRel="EQ" NbrTrue="1" MsgID="CPD0141">
-            <DepParm Kwd="AMOUNT" Rel="GT" CmpKwd="B" />
-        </Dep>
     </Cmd>
 </QcdCLCmd>

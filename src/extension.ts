@@ -40,7 +40,6 @@ import {
     CmdRunChecker,
     CmdXmlChecker,
     DltObjChecker,
-    FieldListChecker,
     JobAttrChecker,
     JobLiblChecker,
     LastSplfChecker,
@@ -728,8 +727,6 @@ export async function activate(context: vscode.ExtensionContext) {
         safeRegisterCode4iComponent('CmdXmlChecker', cmdXmlChecker);
         const cmdRunChecker = new CmdRunChecker();
         safeRegisterCode4iComponent('CmdRunChecker', cmdRunChecker);
-        const fieldListChecker = new FieldListChecker();
-        safeRegisterCode4iComponent('FieldListChecker', fieldListChecker);
         const jobAttrChecker = new JobAttrChecker();
         safeRegisterCode4iComponent('JobAttrChecker', jobAttrChecker);
         const jobLiblChecker = new JobLiblChecker();
@@ -800,24 +797,6 @@ export async function activate(context: vscode.ExtensionContext) {
                 console.error(`[clPrompter] CmdRunChecker manual check failed: ${e}`);
             } finally {
                 cmdRunCheckRunning = false;
-            }
-        };
-
-        let fieldListCheckRunning = false;
-        const runFieldListCheck = async () => {
-            if (fieldListCheckRunning) { return; }
-            fieldListCheckRunning = true;
-            try {
-                const conn = code4i?.instance?.getConnection();
-                if (!conn) { return; }
-                const state = await fieldListChecker.getRemoteState(conn, '');
-                if (state.status !== 'Installed') {
-                    await fieldListChecker.update(conn, '');
-                }
-            } catch (e) {
-                console.error(`[clPrompter] FieldListChecker manual check failed: ${e}`);
-            } finally {
-                fieldListCheckRunning = false;
             }
         };
 
@@ -1122,7 +1101,6 @@ export async function activate(context: vscode.ExtensionContext) {
                 runCmdHelpCheck(),
                 runCmdXmlCheck(),
                 runCmdRunCheck(),
-                runFieldListCheck(),
                 runJobAttrCheck(),
                 runJobLiblCheck(),
                 runChkAuthCheck(),

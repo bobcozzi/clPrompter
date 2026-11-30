@@ -2,6 +2,10 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.0.70] - 2026-11-30
+-**Version Bump** - No code changes. Removed FIELD_LIST UDTF from installer now that it is shipped with the VSCODE-RPGLE extension.
+
+
 ## [1.0.69] - 2026-11-27
 
 ### What's New
