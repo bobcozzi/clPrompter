@@ -23,11 +23,15 @@ Together, these capabilities allow developers to work with CL commands and sourc
 
 ## Getting Started
 
-When the extension is first activated, it checks your IBM i host for the SQL UDTFs it requires. For each function, the extension only uploads and installs when needed:
+On the first connection used by each installed version of CL Prompter, it checks your IBM i host for the SQL UDTFs it requires. For each function, the extension only uploads and installs when needed:
 
 - The function is not currently installed on the host.
 - The function is installed, but the version shipped with this extension is newer than the version on the host.
 - **You must have the IBM i C/C++ Compilers installed** in order for these functions to be uploaded and compiled or they will not install on your IBM i host.
+
+Check and installation attempts are remembered locally in VS Code extension storage, separately for each host, user, port, target library, and component. A failed attempt is remembered too: reopening VS Code or reconnecting does not repeatedly upload source, run compilers, or produce compiler listings. Installing a new CL Prompter version automatically permits a fresh check and installation attempt. Functions that failed to install remain unavailable; this policy does not treat them as installed. RPG-based components also require the appropriate IBM i RPG compiler.
+
+After installing a missing compiler, correcting permissions, or restoring host objects, connect to the IBM i host and run **CL Prompter: Retry Host Component Installation** from the Command Palette. This clears the current target's attempt flags and immediately checks all managed components, installing only missing or outdated ones. Results appear in a notification and the CL Prompter output. Other hosts and target libraries are unaffected. The flags are local to each developer's VS Code storage, not shared between developers or synchronized through Settings Sync.
 
 The extension currently manages these SQL UDTFs (this list may grow over time):
 

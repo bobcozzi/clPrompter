@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.0.71] - 2026-12-02
+
+### What's Fixed
+- **Repeated host component installation attempts** - CL Prompter now remembers its host SQL UDTF check and installation attempts for each extension version, including failed attempts. Reopening VS Code or reconnecting no longer repeatedly uploads and compiles missing components, preventing repeated compiler listings (spooled files) on hosts without the required IBM i compilers. A new CL Prompter version permits a fresh check and installation attempt. Attempt records are local to each developer's VS Code storage and are scoped to the host, user, port, target library, and component. Failed components remain unavailable; they are not treated as installed.
+
+### What's New
+- **Retry Host Component Installation** - After installing the required IBM i C/C++ or RPG compiler, correcting permissions, or restoring host objects, connect to your IBM i host and open the Command Palette with **Cmd+Shift+P** on Mac or **Ctrl+Shift+P** on Windows. Run **CL Prompter: Retry Host Component Installation**. This clears the current target's attempt records and immediately checks all managed components, installing only missing or outdated ones. Results appear in a notification and the CL Prompter output. Other hosts and target libraries are unaffected.
+
 ## [1.0.70] - 2026-11-30
 -**Version Bump** - No code changes. Removed FIELD_LIST UDTF from installer now that it is shipped with the VSCODE-RPGLE extension.
 

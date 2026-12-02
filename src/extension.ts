@@ -43,8 +43,10 @@ import {
     JobAttrChecker,
     JobLiblChecker,
     LastSplfChecker,
-    ObjAttrChecker
+    ObjAttrChecker,
+    getUDTFLibrary
 } from './components/hostFunctions';
+import { HostComponentInstallPolicy } from './components/installPolicy';
 
 import {
     initializePrompter,
@@ -719,28 +721,62 @@ export async function activate(context: vscode.ExtensionContext) {
             }
         };
 
-        // Register the managed UDTF components so Code for IBM i
-        // automatically checks and installs/updates them on every NEW connection.
-        const cmdHelpChecker = new CmdHelpChecker();
+        const hostInstallPolicy = new HostComponentInstallPolicy(context.globalState, context.extension.packageJSON.version);
+        const cmdHelpChecker = new CmdHelpChecker(hostInstallPolicy);
         safeRegisterCode4iComponent('CmdHelpChecker', cmdHelpChecker);
-        const cmdXmlChecker = new CmdXmlChecker();
+        const cmdXmlChecker = new CmdXmlChecker(hostInstallPolicy);
         safeRegisterCode4iComponent('CmdXmlChecker', cmdXmlChecker);
-        const cmdRunChecker = new CmdRunChecker();
+        const cmdRunChecker = new CmdRunChecker(hostInstallPolicy);
         safeRegisterCode4iComponent('CmdRunChecker', cmdRunChecker);
-        const jobAttrChecker = new JobAttrChecker();
+        const jobAttrChecker = new JobAttrChecker(hostInstallPolicy);
         safeRegisterCode4iComponent('JobAttrChecker', jobAttrChecker);
-        const jobLiblChecker = new JobLiblChecker();
+        const jobLiblChecker = new JobLiblChecker(hostInstallPolicy);
         safeRegisterCode4iComponent('JobLiblChecker', jobLiblChecker);
-        const chkAuthChecker = new ChkAuthChecker();
+        const chkAuthChecker = new ChkAuthChecker(hostInstallPolicy);
         safeRegisterCode4iComponent('ChkAuthChecker', chkAuthChecker);
-        const cmdCheckChecker = new CmdCheckChecker();
+        const cmdCheckChecker = new CmdCheckChecker(hostInstallPolicy);
         safeRegisterCode4iComponent('CmdCheckChecker', cmdCheckChecker);
-        const dltObjChecker = new DltObjChecker();
+        const dltObjChecker = new DltObjChecker(hostInstallPolicy);
         safeRegisterCode4iComponent('DltObjChecker', dltObjChecker);
-        const lastSplfChecker = new LastSplfChecker();
+        const lastSplfChecker = new LastSplfChecker(hostInstallPolicy);
         safeRegisterCode4iComponent('LastSplfChecker', lastSplfChecker);
-        const objAttrChecker = new ObjAttrChecker();
+        const objAttrChecker = new ObjAttrChecker(hostInstallPolicy);
         safeRegisterCode4iComponent('ObjAttrChecker', objAttrChecker);
+
+        const hostComponents = [cmdHelpChecker, cmdXmlChecker, cmdRunChecker, jobAttrChecker,
+            jobLiblChecker, chkAuthChecker, cmdCheckChecker, dltObjChecker, lastSplfChecker, objAttrChecker];
+        context.subscriptions.push(vscode.commands.registerCommand('clprompter.retryHostComponentInstallation', async () => {
+            const connection = code4i?.instance?.getConnection();
+            if (!connection) {
+                vscode.window.showWarningMessage(vscode.l10n.t('Connect to an IBM i host before retrying host component installation.'));
+                return;
+            }
+            try {
+                await hostInstallPolicy.reset(hostComponents.map(component => component.getInstallAttemptKey(connection)));
+                await vscode.window.withProgress({
+                    location: vscode.ProgressLocation.Notification,
+                    title: vscode.l10n.t('Checking CL Prompter host components in {0}', getUDTFLibrary(connection)),
+                    cancellable: false
+                }, async () => {
+                    const results = await Promise.allSettled(hostComponents.map(component => component.retryInstallation(connection)));
+                    const failed = results.flatMap((result, index) => {
+                        const component = hostComponents[index];
+                        const status = result.status === 'fulfilled' ? result.value.status : 'Error';
+                        safeOutputAppendLine(`[clPrompter] Host component retry: ${component.PGM_NAME} in ${getUDTFLibrary(connection)}: ${status}`);
+                        return status === 'Installed' ? [] : [component.PGM_NAME];
+                    });
+                    if (failed.length > 0) {
+                        vscode.window.showWarningMessage(vscode.l10n.t(
+                            'Host component installation failed for: {0}. Check compiler availability, permissions, and the CL Prompter output. Automatic retries are disabled until the next extension update or a manual retry.',
+                            failed.join(', ')));
+                    } else {
+                        vscode.window.showInformationMessage(vscode.l10n.t('CL Prompter host components are up to date in {0}.', getUDTFLibrary(connection)));
+                    }
+                });
+            } catch (error) {
+                vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+            }
+        }));
 
         // If the extension activates while a connection is already live (e.g. lazy
         // activation), the ComponentManager won't have called our component for the

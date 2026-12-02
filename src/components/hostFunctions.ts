@@ -24,6 +24,7 @@ import { getLastSplfCPPSrc } from './lastSplf/lastSplfCppSource';
 import { getLastSplfSQLSrc } from './lastSplf/lastSplfSqlSource';
 import { appendClPrompterOutputLine } from '../clPrompterOutput';
 import { COMPONENT_SIGNATURE_LIBRARY_TOKEN, normalizeComponentSqlForSignature } from './signatureUtils';
+import { HostComponentInstallPolicy, InstallAttemptState } from './installPolicy';
 
 // ---------------------------------------------------------------------------
 // Shared utilities
@@ -189,6 +190,24 @@ type HostSourceType = 'C' | 'CPP' | 'RPGLE' | 'SQLRPGLE';
  *   4. Create/replace the UDTF (RUNSQLSTM)
  */
 abstract class UDTFChecker implements IBMiComponent {
+    constructor(private readonly installPolicy?: HostComponentInstallPolicy) { }
+
+    getInstallAttemptKey(connection: IBMi): string {
+        return `clPrompter.hostComponentAttempt.${JSON.stringify([
+            connection.currentHost.trim().toLowerCase(),
+            connection.currentUser.trim().toUpperCase(),
+            connection.currentPort,
+            getUDTFLibrary(connection),
+            this.id
+        ])}`;
+    }
+
+    async retryInstallation(connection: IBMi): Promise<SecureComponentState> {
+        udtfVersionCache.delete(connection);
+        const state = await this.getRemoteState(connection, '');
+        return state.status === 'NeedsUpdate' ? this.update(connection, '') : state;
+    }
+
     /** Unique component name — must match the static ID of each subclass. */
     abstract readonly id: string;
     /** IBM i program name for CRTSQLCPPI/CRTPGM, e.g. 'CMDHELP' or 'CMDXML'. */
@@ -331,6 +350,14 @@ abstract class UDTFChecker implements IBMiComponent {
     }
 
     async getRemoteState(connection: IBMi, _installDirectory: string): Promise<SecureComponentState> {
+        if (this.installPolicy) {
+            return this.installPolicy.check(this.getInstallAttemptKey(connection), this.getIdentification().signature,
+                () => this.checkRemoteState(connection));
+        }
+        return this.checkRemoteState(connection);
+    }
+
+    private async checkRemoteState(connection: IBMi): Promise<InstallAttemptState> {
         const library = getUDTFLibrary(connection);
         const localSignature = this.getIdentification().signature;
         const logPrefix = `[clPrompter][Component:${this.id}]`;
@@ -358,10 +385,18 @@ abstract class UDTFChecker implements IBMiComponent {
     }
 
     async update(connection: IBMi, _installDirectory: string): Promise<SecureComponentState> {
+        if (this.installPolicy) {
+            return this.installPolicy.install(this.getInstallAttemptKey(connection), this.getIdentification().signature,
+                () => this.installOnHost(connection));
+        }
+        return this.installOnHost(connection);
+    }
+
+    private async installOnHost(connection: IBMi): Promise<InstallAttemptState> {
         const logPrefix = `[clPrompter][Component:${this.id}]`;
         appendClPrompterOutputLine(`${logPrefix} update starting library=${getUDTFLibrary(connection)} version=${this.currentVersion}`);
         console.log(`${logPrefix} update() — starting install`);
-        return connection.withTempDirectory(async (tempDir: string) => {
+        return connection.withTempDirectory(async (tempDir: string): Promise<InstallAttemptState> => {
             const content = connection.getContent();
             const encoder = new TextEncoder();
             const library = getUDTFLibrary(connection);
