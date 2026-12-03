@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.0.72] - 2026-12-03
+
+### What's Fixed
+- **Qualified lists without a parent default** - Multi-instance qualified parameters without a parent-level default, such as `FILE` on `STRJRNPF`, no longer throw while building the command. The command preview updates and Enter submits the prompted command as expected.
+
 ## [1.0.71] - 2026-12-02
 
 ### What's Fixed
