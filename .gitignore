@@ -8,3 +8,4 @@ out/
 bfg-*.jar
 cmdDefn.xml
 /package.nls*.json
+*.code-workspace
