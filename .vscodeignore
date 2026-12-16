@@ -78,3 +78,4 @@ node_modules/**/*.md
 node_modules/**/*.MD
 node_modules/**/*.markdown
 node_modules/**/*.MARKDOWN
+**/*.code-workspace

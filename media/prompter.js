@@ -4038,6 +4038,13 @@ function populateQualInputs(parm, parmMeta, kwd, instance, idx, container) {
                 input = actualInput;
             }
         }
+        // A missing library is padded with an empty string by the parser.
+        // Keep the displayed default separate from a supplied qualifier.
+        if (parm.tagName === 'Parm') {
+            setFieldExplicit(input, !!instance[i]?.trim());
+            if (!instance[i]?.trim())
+                continue;
+        }
         const rawVal = instance[i] ?? '';
         const qNode = qualNodes[i];
         const allowedVals = (state.allowedValsMap || {})[`${kwd}_QUAL${i}`] || [];
@@ -4081,6 +4088,24 @@ function ensureInstanceCount(group, parm, kwd, targetCount, max) {
 ///////
 // Assemble current values
 //////////
+// Repeated QUAL controls share field names. Only this instance's explicit
+// components determine how far to emit, in reverse XML order (library/object).
+function qualifiedValue(scope, parm, kwd, singles) {
+    const parts = [];
+    let last = -1;
+    parm.querySelectorAll(':scope > Qual').forEach((_, i) => {
+        const input = scope.querySelector(`input[name="${kwd}_QUAL${i}"], textarea[name="${kwd}_QUAL${i}"]`);
+        const value = input?.value.trim() || '';
+        if (value && input?.dataset.explicit === 'true')
+            last = i;
+        parts.push(value || getQualDefault(parm, i));
+    });
+    if (last < 0 || !parts[0])
+        return;
+    if (singles.has(parts[0].toUpperCase()))
+        return parts[0];
+    return parts.slice(0, last + 1).reverse().filter(Boolean);
+}
 function assembleCurrentParmMap() {
     const map = {};
     state.parms.forEach(parm => {
@@ -4362,49 +4387,9 @@ function assembleCurrentParmMap() {
                     }
                 }
                 else if (hasQual) {
-                    // Collect QUAL inputs (UI order: QUAL0, QUAL1, QUAL2...)
-                    const parts = [];
-                    const qualParts = parm.querySelectorAll(':scope > Qual');
-                    for (let i = 0; i < qualParts.length; i++) {
-                        const input = inst.querySelector(`[name="${kwd}_QUAL${i}"]`);
-                        if (!input)
-                            break;
-                        parts.push((input.value || '').trim());
-                    }
-                    // If the first QUAL input equals a parent SngVal → only return that single value
-                    const firstVal = parts[0] || '';
-                    if (firstVal && parentSngVals.has(firstVal.toUpperCase())) {
-                        arr.push(firstVal);
-                    }
-                    else {
-                        // IBM i Rule #3: Find last user-modified QUAL and include all QUALs up to that point
-                        let lastModifiedIndex = -1;
-                        const parentInOriginal = wasInOriginalCommand(kwd);
-                        for (let i = 0; i < parts.length; i++) {
-                            const fieldName = `${kwd}_QUAL${i}`;
-                            const userVal = parts[i];
-                            // A QUAL is considered "modified" if user touched it OR parent parameter was in original command
-                            if (userVal && (isFieldTouched(fieldName) || parentInOriginal)) {
-                                lastModifiedIndex = i;
-                                debugLog(`[DEBUG] ${kwd} QUAL${i}: modified (touched=${isFieldTouched(fieldName)} or parentInOriginal=${parentInOriginal})`);
-                            }
-                        }
-                        // If any QUAL was modified, output all QUALs up to and including the last modified one
-                        if (lastModifiedIndex >= 0) {
-                            const outputParts = [];
-                            for (let i = 0; i <= lastModifiedIndex; i++) {
-                                const userVal = parts[i];
-                                const qualDft = getQualDefault(parm, i);
-                                // Use user value if provided, otherwise use default
-                                outputParts.push(userVal || qualDft);
-                            }
-                            // Reverse for output (QUAL2/QUAL1/QUAL0 format)
-                            const partsOut = outputParts.reverse().filter(p => p.length > 0);
-                            if (partsOut.length > 0)
-                                arr.push(partsOut);
-                        }
-                        // If no QUAL was modified, don't output the parameter at all
-                    }
+                    const value = qualifiedValue(inst, parm, kwd, parentSngVals);
+                    if (value)
+                        arr.push(value);
                 }
                 else {
                     const value = simpleFieldValue(inst, kwd);
@@ -4643,55 +4628,9 @@ function assembleCurrentParmMap() {
                 }
             }
             else if (hasQual) {
-                // Collect QUAL inputs (UI order)
-                const parts = [];
-                for (let i = 0;; i++) {
-                    const input = document.querySelector(`[name="${kwd}_QUAL${i}"]`);
-                    if (!input)
-                        break;
-                    parts.push((input.value || '').trim());
-                }
-                const firstVal = parts[0] || '';
-                if (firstVal && parentSngVals.has(firstVal.toUpperCase())) {
-                    map[kwd] = firstVal; // only the single value
-                }
-                else {
-                    // IBM i Rule #3: Find last user-modified QUAL and include all QUALs up to that point
-                    let lastModifiedIndex = -1;
-                    const parentInOriginal = wasInOriginalCommand(kwd);
-                    for (let i = 0; i < parts.length; i++) {
-                        const fieldName = `${kwd}_QUAL${i}`;
-                        const userVal = parts[i];
-                        // A QUAL is considered "modified" if user touched it OR parent parameter was in original command.
-                        if (userVal && (isFieldTouched(fieldName) || parentInOriginal)) {
-                            lastModifiedIndex = i;
-                        }
-                    }
-                    debugLog(`[DEBUG] ${kwd} QUAL lastModifiedIndex:`, lastModifiedIndex);
-                    // If any QUAL was modified, output all QUALs up to and including the last modified one
-                    if (lastModifiedIndex >= 0) {
-                        // Skip if first (required) QUAL is empty (Min=1)
-                        const qualParts = parm.querySelectorAll(':scope > Qual');
-                        const firstQualMin = parseInt(qualParts[0]?.getAttribute('Min') || '0', 10);
-                        if (firstQualMin > 0 && (!parts[0] || parts[0].trim() === '')) {
-                            debugLog(`[DEBUG] ${kwd} SKIPPED - empty required first QUAL`);
-                            return; // Don't output parameter if required first QUAL is empty
-                        }
-                        const outputParts = [];
-                        for (let i = 0; i <= lastModifiedIndex; i++) {
-                            const userVal = parts[i];
-                            const qualDft = getQualDefault(parm, i);
-                            // Use user value if provided, otherwise use default
-                            outputParts.push(userVal || qualDft);
-                        }
-                        // Reverse for output (QUAL2/QUAL1/QUAL0 format)
-                        const partsOut = outputParts.reverse().filter(p => p.length > 0);
-                        if (partsOut.length > 0) {
-                            map[kwd] = partsOut;
-                        }
-                    }
-                    // If no QUAL was modified, don't output the parameter at all
-                }
+                const value = qualifiedValue(document, parm, kwd, parentSngVals);
+                if (value)
+                    map[kwd] = value;
             }
             else {
                 const value = simpleFieldValue(document, kwd);

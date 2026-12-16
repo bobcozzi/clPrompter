@@ -31,8 +31,8 @@ const parmMetas = [
     }
 ];
 
-const expectedWithTwoFiles = 'STRJRNPF FILE((QGPL/CUSTMAST) (COZTEST/SALESFILE)) JRN(ARCHIVE/MYJRN)';
-const expectedWithOneFile = 'STRJRNPF FILE((QGPL/CUSTMAST)) JRN(ARCHIVE/MYJRN)';
+const expectedWithTwoFiles = 'STRJRNPF FILE(QGPL/CUSTMAST COZTEST/SALESFILE) JRN(ARCHIVE/MYJRN)';
+const expectedWithOneFile = 'STRJRNPF FILE(QGPL/CUSTMAST) JRN(ARCHIVE/MYJRN)';
 
 for (const [label, fileValues, expected] of [
     ['two FILE instances', [['QGPL', 'CUSTMAST'], ['COZTEST', 'SALESFILE']], expectedWithTwoFiles],

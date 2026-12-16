@@ -81,25 +81,6 @@ function valueToLayoutTokens(value: CLValue, context: { inWrappedExpr?: boolean 
     const tokens: LayoutToken[] = [];
 
     if (typeof value === 'string') {
-        // Check if it's a long qualified name (contains / and is not quoted)
-        const isQualifiedName = value.includes('/') && !value.startsWith("'") && !value.startsWith('"');
-
-        if (isQualifiedName && value.length > 50) {
-            // Long qualified name - split at slashes to allow breaking
-            const parts = value.split('/');
-            for (let i = 0; i < parts.length; i++) {
-                const isLast = i === parts.length - 1;
-                if (isLast) {
-                    // Last part - just add it
-                    tokens.push({ text: parts[i], type: 'text', atomic: true });
-                } else {
-                    // Not last - add part + slash as one unit with break-after
-                    tokens.push({ text: parts[i] + '/', type: 'break-after', atomic: true });
-                }
-            }
-            return tokens;
-        }
-
         // Simple string value
         tokens.push({ text: value, type: 'text', atomic: true });
         return tokens;
@@ -559,7 +540,9 @@ function layoutTokens(tokens: LayoutToken[], config: LayoutConfig): string[] {
             }
             // If there's a value token after the space(s), require room for it
             if (k < tokens.length) {
-                minRequired = lookaheadLen + spaceLen + 10;
+                const first = tokens[k];
+                const reserve = first.atomic && first.text.includes('/') ? first.text.length : 10;
+                minRequired = lookaheadLen + spaceLen + reserve;
             }
         }
 
@@ -746,8 +729,21 @@ export function formatCLCommand_v2(node: CLNode, label?: string, config: Partial
         tokens.push(...parameterToLayoutTokens(param.name, param.value));
     }
 
-    // Lay out tokens
-    const lines = layoutTokens(tokens, finalConfig);
+    // The parser can represent &LIB/&OBJ as three expression tokens.
+    // Keep adjacent slash-separated parts together before measuring the line.
+    // A space on either side of an arithmetic slash remains a break point.
+    const units: LayoutToken[] = [];
+    for (const token of tokens) {
+        const previous = units[units.length - 1];
+        if (previous?.atomic && token.atomic &&
+            (previous.text.endsWith('/') || token.text.startsWith('/'))) {
+            previous.text += token.text;
+            previous.type = token.type;
+        } else {
+            units.push(token);
+        }
+    }
+    const lines = layoutTokens(units, finalConfig);
 
     // Add comment if present
     if (node.comment) {

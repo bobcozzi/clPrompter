@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.0.74] - 2026-12-16
+
+### What's Fixed
+- **Qualified lists** - The prompter returns repeated qualified names separated by spaces, as in `STRJRNPF FILE(QGPL/IBMIRD COZTEST/COZZITEST) JRN(NOJOURN)`. Repeated and nested ELEM groups retain their parentheses.
+- **Implicit defaults** - Prompting `CRTPGM` preserves unqualified entries such as `&EXTRA` and omits untouched defaults such as `BNDDIR(*NONE)`. Explicit defaults remain in the command.
+- **CL formatting** - Line wrapping keeps qualified names such as `&OBJLIB/&CLMOD` together across continuation lines.
+
 ## [1.0.73] - 2026-12-16
 
 ### What's Fixed

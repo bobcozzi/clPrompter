@@ -344,10 +344,11 @@ export function buildCLCommand(
         const elemParts: string[] = [];
         for (const [i, elemValue] of value.entries()) {
           if (Array.isArray(elemValue)) {
-            // Only use slash notation for first ELEM in single-instance parameters
-            if (i === 0 && elemValue.length === 2 && !isMultiInstance) {
+            // A two-part nested ELEM is still a list unless the XML declares QUAL.
+            const child = meta.Elems?.[i];
+            if (!isMultiInstance && (child?.Quals?.length || child?.Type === 'QUAL')) {
               const quoted = elemValue.map(v => quoteIfNeeded(v, allowedVals, parmType, convertParmValueToUpperCase, isMixedCase)).reverse();
-              elemParts.push(`${quoted[0]}/${quoted[1]}`);
+              elemParts.push(quoted.filter(Boolean).join('/'));
             } else {
               const quoted = elemValue.map(v => quoteIfNeeded(v, allowedVals, parmType, convertParmValueToUpperCase, isMixedCase));
               // For multi-instance, parts are already wrapped here
@@ -416,29 +417,15 @@ export function buildCLCommand(
             ? vArr.slice().filter((x: any) => x !== undefined && x !== null && x !== '').map((v: string) => quoteIfNeeded(v, allowedVals, parmType, convertParmValueToUpperCase, isMixedCase)).join('/')
             : quoteIfNeeded(vArr, allowedVals, parmType, convertParmValueToUpperCase, isMixedCase)
         );
-        if (isMultiInstance) {
-          const wrappedParts = qualParts.map(part => `(${part})`);
-          cmd += ` ${key}(${wrappedParts.join(' ')})`;
-        } else {
-          cmd += ` ${key}(${qualParts.join(' ')})`;
-        }
+        // Each QUAL instance is one name. Only ELEM lists need inner parentheses.
+        cmd += ` ${key}(${qualParts.join(' ')})`;
       } else {
         const qualPart = value.slice().filter((x: any) => x !== undefined && x !== null && x !== '').map((v: string) => quoteIfNeeded(v, allowedVals, parmType, convertParmValueToUpperCase, isMixedCase)).join('/');
         cmd += ` ${key}(${qualPart})`;
       }
     } else if (Array.isArray(value)) {
-      if (isMultiInstance) {
-        if (hasElemChildren || hasQualChildren) {
-          const wrappedValues = value.map(v => `(${quoteIfNeeded(v, allowedVals, parmType, convertParmValueToUpperCase, isMixedCase)})`);
-          cmd += ` ${key}(${wrappedValues.join(' ')})`;
-        } else {
-          const quotedParts = value.filter(v => v !== undefined && v !== null && v !== '').map(v => quoteIfNeeded(v, allowedVals, parmType, convertParmValueToUpperCase, isMixedCase));
-          cmd += ` ${key}(${quotedParts.join(' ')})`;
-        }
-      } else {
-        const quotedParts = value.filter(v => v !== undefined && v !== null && v !== '').map(v => quoteIfNeeded(v, allowedVals, parmType, convertParmValueToUpperCase, isMixedCase));
-        cmd += ` ${key}(${quotedParts.join(' ')})`;
-      }
+      const quotedParts = value.filter(v => v !== undefined && v !== null && v !== '').map(v => quoteIfNeeded(v, allowedVals, parmType, convertParmValueToUpperCase, isMixedCase));
+      cmd += ` ${key}(${quotedParts.join(' ')})`;
     } else {
       let q = quoteIfNeeded(String(value).trim(), allowedVals, parmType, convertParmValueToUpperCase, isMixedCase);
       cmd += ` ${key}(${q})`;
