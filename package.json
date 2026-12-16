@@ -2,7 +2,7 @@
   "name": "clprompter",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "1.0.72",
+  "version": "1.0.73",
   "author": {
     "name": "Bob Cozzi",
     "url": "https://github.com/bobcozzi"
@@ -975,6 +975,7 @@
     "copy-assets": "cp -r src/webview-assets/* media/ && find media -maxdepth 1 -name '*.ts' -type f -delete",
     "copy-nls": "cp nls/package.nls*.json ./",
     "build": "npm run compile && npm run compile-webview && npm run copy-assets && npm run copy-nls",
+    "test:prompter-roundtrip": "npm run compile && node --test src/test/testPromptRoundTrip.cjs",
     "test:name-validation": "tsc src/test/testNameTypeValidation.ts --outDir out --module commonjs --target es2020 --esModuleInterop --skipLibCheck && node out/test/testNameTypeValidation.js",
     "test:api": "tsc src/testAPICall.ts --outDir out --module commonjs --target es2020 --esModuleInterop --skipLibCheck && node out/testAPICall.js",
     "test:command-entry": "tsc src/commandEntryModel.ts src/commandEntryService.ts src/commandEntryPrefixes.ts src/commandEntrySqlHelpers.ts src/commandEntrySqlSettings.ts src/commandEntryJobManager.ts src/commandEntryView.ts src/sqlResultPanel.ts src/sqlSyntaxChecker.ts src/test/testCommandEntry.ts --outDir out --module commonjs --target es2020 --esModuleInterop --skipLibCheck --rootDir src && node out/test/testCommandEntry.js",
@@ -995,6 +996,7 @@
     "@types/vscode": "^1.73.0",
     "@types/xmldom": "^0.1.34",
     "esbuild": "^0.25.6",
+    "jsdom": "^26.1.0",
     "stylelint": "^16.8.2",
     "typescript": "^5.8.2"
   },

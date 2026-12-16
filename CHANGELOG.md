@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.0.73] - 2026-12-16
+
+### What's Fixed
+- **Cleared parameters** - Cutting a supplied value or replacing it with spaces restores the parameter default and omits the keyword from the command preview and returned command. Clearing `CMPDTA(DO)` on `MONMSG` now removes it even when submitting directly from that field.
+- **Explicit defaults** - A default value supplied in the original command or entered explicitly in the prompt is retained. Untouched defaults remain omitted.
+
 ## [1.0.72] - 2026-12-03
 
 ### What's Fixed

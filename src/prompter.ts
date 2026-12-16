@@ -511,25 +511,40 @@ function parseColor(color: string): { r: number, g: number, b: number } | null {
   return null;
 }
 
-// Helper: Mark a field as touched by the user
-function markFieldTouched(fieldName: string): void {
-  const ts = new Date().toISOString().substring(11, 23);
-  if (state.isInitializing) {
-    debugLog(`[${ts}] [markFieldTouched] ${fieldName} IGNORED - form is initializing`);
-    return;
-  }
-  if (state.suppressTouchTracking) {
-    debugLog(`[${ts}] [markFieldTouched] ${fieldName} IGNORED - touch tracking suppressed`);
-    return;
-  }
-  state.touchedFields.add(fieldName);
-  debugLog(`[${ts}] [markFieldTouched] ${fieldName} MARKED as touched (total: ${state.touchedFields.size})`);
+type PromptField = HTMLInputElement | HTMLTextAreaElement;
 
-  // Apply dark green color to touched field
-  const field = document.querySelector(`[name="${fieldName}"]`) as HTMLElement;
-  if (field) {
+// Simple list instances share a keyword. Keep explicitness on each control so
+// clearing one entry never discards another or emits a reset default.
+function setFieldExplicit(field: PromptField, explicit: boolean): void {
+  if (explicit) {
+    field.dataset.explicit = 'true';
+    state.touchedFields.add(field.name);
     field.style.color = '#006400';
+  } else {
+    delete field.dataset.explicit;
+    state.touchedFields.delete(field.name);
+    field.style.removeProperty('color');
   }
+}
+
+function trackFieldEdit(event: Event): void {
+  if (state.isInitializing || state.suppressTouchTracking) return;
+  const field = event.currentTarget as PromptField;
+  setFieldExplicit(field, !!field.value.trim());
+}
+
+// Leave the field empty while the user is typing a replacement. On field
+// exit or submit restore the XML default without treating it as an edit.
+function resetBlankField(field: PromptField): void {
+  if (!field.name || field.dataset.default === undefined || field.value.trim()) return;
+  setFieldExplicit(field, false);
+  field.value = field.dataset.default;
+  if (field.dataset.preExpandValue !== undefined) field.dataset.preExpandValue = field.value;
+}
+
+function simpleFieldValue(scope: ParentNode, kwd: string): string {
+  const field = scope.querySelector<PromptField>(`input[name="${kwd}"], textarea[name="${kwd}"]`);
+  return field?.dataset.explicit === 'true' ? field.value.trim() : '';
 }
 
 // Helper: Check if a field was touched (user interacted with it)
@@ -2194,29 +2209,13 @@ function attachTouchTracking(element: HTMLElement): void {
 
   // After initialization, attach listeners immediately
   debugLog(`[${ts}] [attachTouchTracking] ${fieldName} ATTACHED immediately`);
-  const markTouched = () => markFieldTouched(fieldName);
-  element.addEventListener('change', markTouched);
-  element.addEventListener('input', markTouched);
+  element.addEventListener('change', trackFieldEdit);
+  element.addEventListener('input', trackFieldEdit);
 }
 
-// Attach listeners to all stored elements after initialization
 function attachStoredListeners(): void {
-  const ts = new Date().toISOString().substring(11, 23);
-  debugLog(`[${ts}] [attachStoredListeners] START - ${state.elementsToTrack.length} elements queued`);
-  debugLog(`[${ts}] [attachStoredListeners] isInitializing = ${state.isInitializing}`);
-  debugLog(`[${ts}] [attachStoredListeners] touchedFields.size = ${state.touchedFields.size}`);
-
-  state.elementsToTrack.forEach(element => {
-    const fieldName = (element as any).name;
-    if (fieldName) {
-      debugLog(`[${ts}] [attachStoredListeners] Attaching '${fieldName}'`);
-      const markTouched = () => markFieldTouched(fieldName);
-      element.addEventListener('change', markTouched);
-      element.addEventListener('input', markTouched);
-    }
-  });
+  state.elementsToTrack.forEach(attachTouchTracking);
   state.elementsToTrack = [];
-  debugLog(`[${ts}] [attachStoredListeners] COMPLETE - listeners attached, queue cleared`);
 }
 
 // Apply dark green color to fields that have non-default values after initialization
@@ -2234,7 +2233,7 @@ function applyInitialFieldColors(): void {
 
     // Apply dark green if this field was in the original command
     // This mimics IBM i's ">" indicator for explicitly specified parameters
-    if (wasInOriginalCommand(fieldName)) {
+    if (input.dataset.explicit || (/_(?:INST|QUAL|ELEM)\d+/.test(fieldName) && wasInOriginalCommand(fieldName))) {
       input.style.color = '#006400';
       coloredCount++;
       debugLog(`[${ts}] [applyInitialFieldColors] ${fieldName}: was in original command → dark green`);
@@ -3434,18 +3433,11 @@ function renderQualParm(parm: ParmElement, kwd: string, container: HTMLElement, 
   debugLog('[clPrompter] ', 'renderQualParm end');
 }
 
-function populateSimpleParm(kwd: string, parm: Element, value: string) {
-  const input = document.querySelector(`[name="${kwd}"]`) as any;
-  if (input) {
-    // Get allowed values and normalize
-    const allowedVals = (state.allowedValsMap || {})[kwd] || [];
-    const normalizedValue = normalizeValue(value, allowedVals, parm);
-
-    input.value = normalizedValue;
-    const len = Number.parseInt(String(parm.getAttribute('Len') || ''), 10) || undefined;
-    const inl = resolveInlPmtLen(String(parm.getAttribute('InlPmtLen') || ''));
-    ensureMinInputWidth(input as HTMLElement, { len, inlPmtLen: inl, valueLen: normalizedValue.length });
-  }
+function populateSimpleParm(scope: ParentNode, kwd: string, parm: Element, value: string): void {
+  const field = scope.querySelector<PromptField>(`input[name="${kwd}"], textarea[name="${kwd}"]`);
+  if (!field) return;
+  field.value = normalizeValue(value, state.allowedValsMap?.[kwd] || [], parm);
+  setFieldExplicit(field, !!field.value.trim());
 }
 
 // Render ELEM parm
@@ -3820,15 +3812,7 @@ function addMultiInstanceControls(container: HTMLElement, parm: ParmElement, kwd
         const newInst = renderParmInstance(parm, kwd, newIdx, max, multiGroupDiv);
         multiGroupDiv.appendChild(newInst);
 
-        // Apply dark green color to new instance if it was in the original command
-        const newInput = newInst.querySelector('input[name], textarea[name]') as HTMLInputElement;
-        debugLog('[+ button] New input:', newInput, 'name:', newInput?.name, 'wasInOriginalCommand:', wasInOriginalCommand(newInput?.name || ''));
-        if (newInput && wasInOriginalCommand(newInput.name)) {
-          debugLog('[+ button] Applying dark green color to:', newInput.name);
-          newInput.style.color = '#006400';
-        } else {
-          debugLog('[+ button] NOT applying color. newInput:', !!newInput, 'wasInOriginalCommand:', wasInOriginalCommand(newInput?.name || ''));
-        }
+        const newInput = newInst.querySelector<PromptField>('input[name], textarea[name]');
 
         // Reconfigure tab order to include the newly added instance
         refreshTABOrder('multi-instance-add');
@@ -4335,22 +4319,7 @@ function populateFormFromValues(values: ParmMap): void {
         } else if (hasQual) {
           populateQualInputs(parm, state.parmMetas[kwd] || {}, kwd, instances[i], i, inst);
         } else {
-          let input = inst.querySelector(`[name="${kwd}"]`) as HTMLInputElement;
-          if (input) {
-            // Check if we found a cbInput container - if so, get the actual input element
-            if (input.classList?.contains('cbinput-container')) {
-              const actualInput = input.querySelector('.cbinput-input') as HTMLInputElement;
-              if (actualInput) {
-                debugLog(`[clPrompter] Found cbInput container, using actual input element`);
-                input = actualInput;
-              }
-            }
-
-            const rawVal = instances[i][0];
-            const allowedVals = (state.allowedValsMap || {})[kwd] || [];
-            const normalizedVal = normalizeValue(rawVal, allowedVals, parm);
-            input.value = normalizedVal; // Simple param has only one element
-          }
+          populateSimpleParm(inst, kwd, parm, instances[i][0]);
         }
       }
     } else {
@@ -4359,27 +4328,7 @@ function populateFormFromValues(values: ParmMap): void {
       } else if (hasQual) {
         populateQualInputs(parm, state.parmMetas[kwd] || {}, kwd, instances[0], 0, document);
       } else {
-        let input = document.querySelector(`[name="${kwd}"]`) as HTMLInputElement;
-        debugLog(`[clPrompter] Input for ${kwd}:`, input);
-        if (input) {
-          // Check if we found a cbInput container - if so, get the actual input element
-          if (input.classList?.contains('cbinput-container')) {
-            const actualInput = input.querySelector('.cbinput-input') as HTMLInputElement;
-            if (actualInput) {
-              debugLog(`[clPrompter] Found cbInput container, using actual input element`);
-              input = actualInput;
-            }
-          }
-
-          const rawVal = instances[0][0]; // Simple param: first instance, first element
-          const allowedVals = (state.allowedValsMap || {})[kwd] || [];
-          const normalizedVal = normalizeValue(rawVal, allowedVals, parm);
-          debugLog(`[clPrompter] Setting ${kwd} from "${input.value}" to "${normalizedVal}" (original: "${rawVal}")`);
-          input.value = normalizedVal;
-          debugLog(`[clPrompter] Set ${kwd} to "${input.value}"`);
-        } else {
-          debugLog(`[clPrompter] Input not found for ${kwd}`);
-        }
+        populateSimpleParm(document, kwd, parm, instances[0][0]);
       }
     }
   });
@@ -4905,20 +4854,8 @@ function assembleCurrentParmMap(): ParmMap {
             // If no QUAL was modified, don't output the parameter at all
           }
         } else {
-          // Simple multi-instance parameter - use touch tracking only
-          const input = inst.querySelector(`[name="${kwd}"]`) as HTMLInputElement | null;
-          const v = (input?.value || '').trim();
-          debugLog(`[DEBUG] ${kwd} current value: "${v}"`);
-          debugLog(`[DEBUG] ${kwd} isFieldTouched: ${isFieldTouched(kwd)}`);
-          debugLog(`[DEBUG] ${kwd} wasInOriginalCommand: ${wasInOriginalCommand(kwd)}`);
-
-          // Include only if: touched OR was in original command
-          if (v && (isFieldTouched(kwd) || wasInOriginalCommand(kwd))) {
-            debugLog(`[DEBUG] ${kwd} INCLUDED - touched=${isFieldTouched(kwd)} or wasInOriginal=${wasInOriginalCommand(kwd)}`);
-            arr.push(v);
-          } else {
-            debugLog(`[DEBUG] ${kwd} SKIPPED - not touched and not in original command`);
-          }
+          const value = simpleFieldValue(inst, kwd);
+          if (value) arr.push(value);
         }
       });
 
@@ -5199,30 +5136,8 @@ function assembleCurrentParmMap(): ParmMap {
           // If no QUAL was modified, don't output the parameter at all
         }
       } else {
-        // Simple parameter - use touch tracking only
-        const input = document.querySelector(`[name="${kwd}"]`) as HTMLInputElement | null;
-        let value = (input?.value || '').trim();
-
-        // Include only if: touched OR was in original command
-        const touched = isFieldTouched(kwd);
-        const inOriginal = wasInOriginalCommand(kwd);
-
-        // If parameter was in original command but current value is empty,
-        // use the original value (handles cases where original value wasn't valid for the form)
-        if (!value && inOriginal && state.originalParmMap) {
-          const origVal = state.originalParmMap[kwd];
-          if (origVal) {
-            value = String(origVal);
-            debugLog(`[assembleCommand] ${kwd} using original value: ${value} (form value was empty)`);
-          }
-        }
-
-        if (value && (touched || inOriginal)) {
-          debugLog(`[assembleCommand] ${kwd}=${value} INCLUDED (touched=${touched}, inOriginal=${inOriginal})`);
-          map[kwd] = value;
-        } else {
-          debugLog(`[assembleCommand] ${kwd}=${value || '(empty)'} SKIPPED (touched=${touched}, inOriginal=${inOriginal})`);
-        }
+        const value = simpleFieldValue(document, kwd);
+        if (value) map[kwd] = value;
       }
     }
   });
@@ -5372,9 +5287,7 @@ function getFieldRawValue(kwd: string): string {
 }
 
 /**
- * Determine whether a field was "specified" by the user (differs from its default).
- * IBM i SPCFD semantics: the parameter is considered specified only when its value
- * is non-empty AND differs from the Dft attribute value supplied with the command XML.
+ * Explicit values count as specified even when they match the XML default.
  * For multi-list ELEM parameters (SPCVAL, VALUES, SNGVAL, …) there is no direct field;
  * instead we check whether any filled instance exists in the parm-multi-group.
  */
@@ -5382,7 +5295,9 @@ function isFieldSpecified(kwd: string): boolean {
   const rawVal = getFieldRawValue(kwd);
   if (rawVal) {
     const defaultVal = state.defaultValMap[kwd];
-    if (rawVal === defaultVal) return false;
+    if (rawVal === defaultVal) {
+      return !!document.querySelector(`[name="${kwd}"][data-explicit="true"]`);
+    }
     if (defaultVal === undefined) {
       // No Dft attribute on the <Parm> element. For ELEM parameters the child inputs
       // pre-fill themselves with their own Elem-level defaults even when the parent was
@@ -5451,7 +5366,7 @@ function isFieldSpecified(kwd: string): boolean {
     for (const input of Array.from(allInputs)) {
       const val = input.value.trim();
       const dft = (input.dataset.default ?? '').trim();
-      if (val && val !== dft) return true;
+      if (val && (input.dataset.explicit || val !== dft)) return true;
     }
   }
   return false;
@@ -6307,6 +6222,7 @@ function setCommandPreviewText(command: string): void {
 // Event handlers
 function onSubmit(opts: { bypassValidation?: boolean } = {}): void {
   const bypassValidation = opts.bypassValidation === true;
+  document.querySelectorAll<PromptField>('#clForm input[name], #clForm textarea[name]').forEach(resetBlankField);
   debugLog('[clPrompter] ', `onSubmit (${bypassValidation ? 'F12=Return without validation' : 'Enter=Return with validation'}) start`);
   emitSubmitValidationDebug('onSubmit', {
     bypassValidation,
@@ -6533,7 +6449,9 @@ function wirePrompterControls(): void {
       refreshTABOrder('wirePrompterControls.refreshDepAndPmtCtl');
     };
 
-    depForm.addEventListener('blur', () => {
+    depForm.addEventListener('blur', (event) => {
+      const field = event.target;
+      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) resetBlankField(field);
       refreshDepAndPmtCtl();
       checkRequiredElemListItems();
       // Defer preview so field-level blur validators complete first.
@@ -6846,7 +6764,7 @@ window.addEventListener('message', event => {
         field.value = commandString;
         field.focus();
         // Mark as touched
-        state.touchedFields.add(fieldId);
+        setFieldExplicit(field, !!field.value.trim());
         debugLog('[clPrompter] Field updated successfully');
       } else {
         console.warn('[clPrompter] Could not find field:', fieldId);

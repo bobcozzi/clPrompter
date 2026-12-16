@@ -144,6 +144,15 @@ function groupNestedElems(values: Record<string, any>, parmTypeMap: ParmTypeMap)
 }
 
 // ✅ Function build command string after prompter.
+// The webview already omits untouched defaults and cleared fields. Keep all
+// remaining parameters explicit in both the preview and the submitted text.
+export function buildPromptedCommand(cmdName: string, values: Record<string, any>,
+  xml: string, parmMetas: ParmMeta[], uppercase: boolean): string {
+  const { allowedValsMap, parmTypeMap } = extractAllowedValsAndTypes(xml);
+  return buildCLCommand(cmdName, values, {}, allowedValsMap, parmTypeMap, parmMetas,
+    new Set(Object.keys(values)), undefined, uppercase);
+}
+
 export function buildCLCommand(
   cmdName: string,
   values: Record<string, any>,

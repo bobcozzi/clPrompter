@@ -74,6 +74,16 @@ if [ "$CURRENT_BRANCH" != "main" ]; then
   exit 1
 fi
 
+release_notes() {
+  awk -v version="$VERSION" '
+    /^## \[/ {
+      if (found) exit
+      found = ($2 == "[" version "]")
+    }
+    found { sub(/\r$/, ""); print }
+  ' CHANGELOG.md
+}
+
 # Get version from package.json
 VERSION=$(node -p "require('./package.json').version")
 TAG="v${VERSION}"
@@ -186,7 +196,7 @@ if [ "$PUBLISH_ONLY" != true ]; then
   echo "📝 Creating GitHub Release..."
   if command -v gh &> /dev/null; then
     # Extract changelog entry for this version
-    CHANGELOG_ENTRY=$(awk "/## \[${VERSION}\]/,/## \[/" CHANGELOG.md | sed '$d')
+    CHANGELOG_ENTRY=$(release_notes)
 
     # Create release with .vsix file attached
     gh release create "$TAG" \
@@ -200,7 +210,7 @@ if [ "$PUBLISH_ONLY" != true ]; then
     echo "⚠️  GitHub CLI (gh) not installed. Opening browser for manual release creation..."
     echo "📝 Copy this changelog entry:"
     echo "----------------------------------------"
-    awk "/## \[${VERSION}\]/,/## \[/" CHANGELOG.md | sed '$d'
+    release_notes
     echo "----------------------------------------"
     open "https://github.com/bobcozzi/clPrompter/releases/new?tag=${TAG}" 2>/dev/null || {
       echo "📝 Create release manually at: https://github.com/bobcozzi/clPrompter/releases/new?tag=${TAG}"

@@ -66,9 +66,8 @@ import { createMultiSqlJobApi } from './commandEntryMultiSqlJob';
 
 import { ParmMeta, ParmMetaMap } from './types';
 import {
-    extractAllowedValsAndTypes,
     quoteIfNeeded,
-    buildCLCommand,
+    buildPromptedCommand,
     formatCLSource,
     FormatOptions
 } from "./formatCL";
@@ -1675,7 +1674,6 @@ export class ClPromptPanel {
     private _xml: string;
     private _parmMetas: ParmMeta[] = [];
     private _parmMap: any = [];
-    private _presentParms: Set<string> = new Set();
     private _sentFormData = false;
     private _isNested: boolean = false;
     private _showComments: boolean = false;
@@ -1793,9 +1791,6 @@ export class ClPromptPanel {
                 }
                 this._parmMap = orderParmMapByMetas(this._parmMetas, filtered);
             }
-
-            // 5) Present parms
-            this._presentParms = new Set(Object.keys(this._parmMap));
         }
 
         this._disposables.push(
@@ -1918,22 +1913,10 @@ export class ClPromptPanel {
                     case 'previewCommand': {
                         try {
                             const values = message.values && typeof message.values === 'object' ? message.values : {};
-                            const { allowedValsMap, parmTypeMap } = extractAllowedValsAndTypes(this._xml);
-                            const defaults = extractDefaultsFromXML(this._xml);
                             const config = vscode.workspace.getConfiguration('clPrompter');
                             const convertParmValueToUpperCase = config.get('convertParmValueToUpperCase', true);
 
-                            let previewCommand = buildCLCommand(
-                                this._cmdName,
-                                values,
-                                defaults,
-                                allowedValsMap,
-                                parmTypeMap,
-                                this._parmMetas,
-                                this._presentParms,
-                                undefined,
-                                convertParmValueToUpperCase
-                            );
+                            let previewCommand = buildPromptedCommand(this._cmdName, values, this._xml, this._parmMetas, convertParmValueToUpperCase);
 
                             // Mirror submit-path comment handling so preview tracks caller return text.
                             const submittedComment = values['comment'] as string | undefined;
@@ -2014,10 +1997,6 @@ export class ClPromptPanel {
                             break;
                         }
 
-                        const { allowedValsMap, parmTypeMap } = extractAllowedValsAndTypes(this._xml);
-
-                        const defaults = extractDefaultsFromXML(this._xml);
-
                         // Extract comment from values if present (normalize newlines to spaces)
                         const submittedComment = message.values['comment'] as string | undefined;
                         const normalizedComment = submittedComment ? submittedComment.replace(/\r\n|\n|\r/g, ' ') : submittedComment;
@@ -2026,17 +2005,7 @@ export class ClPromptPanel {
                         const config = vscode.workspace.getConfiguration('clPrompter');
                         const convertParmValueToUpperCase = config.get('convertParmValueToUpperCase', true);
 
-                        let cmd = buildCLCommand(
-                            this._cmdName,
-                            message.values,
-                            defaults,
-                            allowedValsMap,
-                            parmTypeMap,
-                            this._parmMetas,
-                            this._presentParms,
-                            undefined,
-                            convertParmValueToUpperCase
-                        );
+                        let cmd = buildPromptedCommand(this._cmdName, message.values, this._xml, this._parmMetas, convertParmValueToUpperCase);
 
                         // Append comment if present (use normalized comment)
                         const finalComment = normalizedComment || (this._cmdComment ? this._cmdComment.replace(/\r\n|\n|\r/g, ' ') : this._cmdComment);
@@ -2408,7 +2377,6 @@ export class ClPromptPanel {
         // Rebuild parm maps for the new command so pre-populated values are correct
         this._parmMetas = [];
         this._parmMap = {};
-        this._presentParms = new Set();
         if (fullCmd && cmdName && cmdName.trim() !== '') {
             this._parmMetas = extractParmMetas(xml);
             const throwawayKwds = getThrowawayKwdsFromXML(xml);
@@ -2447,7 +2415,6 @@ export class ClPromptPanel {
                 }
                 this._parmMap = orderParmMapByMetas(this._parmMetas, filtered);
             }
-            this._presentParms = new Set(Object.keys(this._parmMap));
         }
 
         // Post formData directly to the already-running webview instead of replacing webview.html.
@@ -2781,77 +2748,7 @@ export async function downloadStreamfile(
     }
 }
 
-function extractDefaultsFromXML(xml: string): Record<string, any> {
-    const defaults: Record<string, any> = {};
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(xml, "application/xml");
-    const parms = doc.getElementsByTagName("Parm");
-    for (let i = 0; i < parms.length; i++) {
-        const parm = parms[i];
-        const kwd = parm.getAttribute("Kwd");
-        const dft = parm.getAttribute("Dft");
-        if (kwd && dft) {
-            // Check if parameter has ELEM children
-            const elemChildren = parm.getElementsByTagName('Elem');
-            if (elemChildren && elemChildren.length > 0) {
-                // Parse ELEM defaults like "SRCSEQ(1.00)" into structured format
-                defaults[kwd] = parseElemDefault(dft);
-            } else {
-                defaults[kwd] = dft;
-            }
-        }
-    }
-    return defaults;
-}
 
-// Helper function to parse ELEM parameter defaults
-function parseElemDefault(dft: string): any {
-    // Handle defaults like "SRCSEQ(1.00 1.00)" or "(1.00 1.00)" or "LIB/OBJ"
-    let trimmed = dft.trim();
-
-    // If it starts with a keyword followed by '(', strip the keyword
-    // e.g., "SRCSEQ(1.00 1.00)" -> "(1.00 1.00)"
-    const keywordMatch = trimmed.match(/^[A-Z][A-Z0-9]*\(/i);
-    if (keywordMatch) {
-        trimmed = trimmed.substring(keywordMatch[0].length - 1); // Keep the opening paren
-    }
-
-    // Strip outer parentheses
-    if (trimmed.startsWith('(') && trimmed.endsWith(')')) {
-        trimmed = trimmed.slice(1, -1);
-    }
-
-    // Check if this is a QUAL type (contains '/')
-    if (trimmed.includes('/')) {
-        return trimmed.split('/').map(s => s.trim());
-    }
-
-    // Check if this is space-separated ELEM parts
-    if (trimmed.includes(' ')) {
-        const parts = [];
-        let current = '';
-        let parenDepth = 0;
-
-        for (let i = 0; i < trimmed.length; i++) {
-            const char = trimmed[i];
-            if (char === '(') parenDepth++;
-            if (char === ')') parenDepth--;
-
-            if (char === ' ' && parenDepth === 0) {
-                if (current) parts.push(current.trim());
-                current = '';
-            } else {
-                current += char;
-            }
-        }
-        if (current) parts.push(current.trim());
-
-        return parts;
-    }
-
-    // Single value
-    return trimmed;
-}
 
 export function getHtmlForPrompter(
     webview: vscode.Webview,
